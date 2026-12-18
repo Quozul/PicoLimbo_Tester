@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react"
 import { retryJob, type JobInfo, type TestResult } from "@/lib/api"
 import { onJobUpdate } from "@/lib/jobEvents"
 import { Button } from "@/components/ui/button"
-import { ALL_VERSIONS } from "@/lib/versions"
+import { useVersions } from "@/components/VersionsProvider"
 import {
   CheckCircle2,
   Circle,
@@ -100,6 +100,7 @@ function buildScreenshotUrls(jobData: JobInfo): Map<string, string> {
 }
 
 export function JobProgress({ job }: JobProgressProps) {
+  const { versions } = useVersions()
   const [currentJob, setCurrentJob] = useState<JobInfo>(job)
   const [screenshotUrls, setScreenshotUrls] = useState<Map<string, string>>(
     () => buildScreenshotUrls(job)
@@ -131,12 +132,12 @@ export function JobProgress({ job }: JobProgressProps) {
   const displayVersions =
     currentJob.versions.length > 0
       ? currentJob.versions
-      : ALL_VERSIONS.map((v) => v.label)
+      : versions.map((v) => v.label)
 
   // Group by minor version for display
   const groupedByMajor = displayVersions.reduce<Record<string, string[]>>(
     (acc, label) => {
-      const ver = ALL_VERSIONS.find((v) => v.label === label)
+      const ver = versions.find((v) => v.label === label)
       if (!ver) return acc
       const group =
         ver.major === 1 ? `1.${ver.minor}` : `${ver.major}.${ver.minor}`

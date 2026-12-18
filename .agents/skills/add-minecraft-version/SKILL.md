@@ -1,6 +1,6 @@
 ---
 name: add-minecraft-version
-description: Add and validate a new Minecraft release client in PicoLimbo Tester. Use when the user asks to support, test, list, or select a new Minecraft version, update ALL_VERSIONS, or add a version to the web UI; includes Mojang metadata and client-JAR protocol lookup, backend and React version lists, runtime checks, and tests.
+description: Add and validate a new Minecraft release client in PicoLimbo Tester. Use when the user asks to support, test, list, or select a new Minecraft version, update the backend ALL_VERSIONS or VERSION_WARNINGS, or change API-driven web UI version selection; includes Mojang metadata and client-JAR protocol lookup, the versions API, React data flow, runtime checks, and tests.
 compatibility: Requires network access to Mojang for metadata and JAR downloads; Python/uv and pytest for backend checks; Node/npm for web UI checks; unzip, and javap only for fallback JAR inspection.
 ---
 
@@ -14,8 +14,9 @@ the user before changing the model.
 ## 1. Inspect the project and preserve existing work
 
 - Read `AGENTS.md` and check `git status` before editing.
-- Read `src/versions.py`, `webui/src/lib/versions.ts`, and
-  `tests/test_versions.py`.
+- Read `src/versions.py`, `src/main.py`, `src/models.py`,
+  `webui/src/lib/api.ts`, `webui/src/components/VersionsProvider.tsx`,
+  `webui/src/lib/versions.ts`, and `tests/test_versions.py`.
 - Check `README.md` for hard-coded supported-version counts or ranges, and check
   `Dockerfile` plus `src/infrastructure/minecraft_launcher.py` for runtime setup.
 - Determine the exact requested Mojang version ID. Do not substitute the latest
@@ -75,19 +76,23 @@ guessing a protocol number.
 
 ## 4. Write the failing test first
 
-Add a focused case to `tests/test_versions.py` before implementing the version:
+Add focused cases before implementing the version:
 
-- Add the new label to `test_all_versions_contains_expected_entries`.
+- Add the new label to `test_all_versions_contains_expected_entries` in
+  `tests/test_versions.py`.
 - Assert that the new `ALL_VERSIONS` entry has the protocol number read from the JAR.
   Check the protocol separately because `Version` equality intentionally ignores it.
+- Add a `GET /versions` assertion in `tests/test_api.py` for the new label and protocol,
+  plus its warning metadata if it has a known warning.
 
-Run the test and confirm it fails because the version is not registered yet:
+Run the tests and confirm they fail because the version is not registered yet:
 
 ```bash
 uv run pytest tests/test_versions.py
+uv run pytest tests/test_api.py -k ListVersions
 ```
 
-## 5. Register the version in both lists
+## 5. Register the version in the API source of truth
 
 In `src/versions.py`, insert an entry into `ALL_VERSIONS` in ascending numeric
 `(major, minor, patch)` order, using the integer constructor and the verified protocol:
@@ -100,22 +105,21 @@ Replace the placeholders with the actual values. Do not use `Version.from_string
 for this registration because it leaves `protocol_version` at its default of `0`.
 `PROTOCOL_VERSIONS` is derived from `ALL_VERSIONS`; do not edit it manually.
 
-In `webui/src/lib/versions.ts`, add the corresponding entry to `ALL_VERSIONS` in the
-same order:
+If the new version has a known compatibility warning, add it to `VERSION_WARNINGS`
+in `src/versions.py` using the API field names, for example:
 
-```typescript
-{
-  major: MAJOR,
-  minor: MINOR,
-  patch: PATCH,
-  protocolVersion: PROTOCOL,
-  label: "MAJOR.MINOR[PATCH]",
-}
+```python
+"MAJOR.MINOR[PATCH]": {"only_with_proxy": "velocity"},
 ```
 
+Use `None` for a general warning. Do not invent warning metadata for a new version.
+The `GET /versions` endpoint in `src/main.py` serializes both constants. Do not add
+version objects to `webui/src/lib/versions.ts`: the React app fetches `listVersions()`
+from `webui/src/lib/api.ts`, and `VersionsProvider` derives the groups and labels from
+that response.
+
 Use the same label as `str(Version)`: omit `.0` when `patch` is zero, otherwise include
-the patch component. Preserve any existing warning metadata; do not invent a warning
-for a new version. No additional backend registration is needed: job orchestration
+the patch component. No additional backend registration is needed: job orchestration
 already consumes `ALL_VERSIONS` or the requested version strings.
 
 Update hard-coded counts or upper bounds in `README.md` when they are affected so the
@@ -127,6 +131,7 @@ Run the focused and full backend tests, then the formatter check:
 
 ```bash
 uv run pytest tests/test_versions.py
+uv run pytest tests/test_api.py -k ListVersions
 uv run pytest
 uv run black --check src/versions.py tests/test_versions.py
 ```
@@ -134,10 +139,14 @@ uv run black --check src/versions.py tests/test_versions.py
 Run the web UI checks from `webui/`:
 
 ```bash
+npm test
 npm run typecheck
 npm run lint
 npm run build
 ```
+
+Report any pre-existing lint or formatting failures separately; do not rewrite
+unrelated code to make those checks pass.
 
 If the environment supports it, run one real-client integration test for only the new
 version. Confirm that the required Java runtime installs, the client reaches the main

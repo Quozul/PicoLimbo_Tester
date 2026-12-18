@@ -18,7 +18,7 @@ import {
   type JobInfo,
   ProxyOptions,
 } from "@/lib/api"
-import { ALL_VERSION_LABELS } from "@/lib/versions"
+import { useVersions } from "@/components/VersionsProvider"
 import { Box, Loader2, Play, Server, Settings2 } from "lucide-react"
 
 interface JobFormProps {
@@ -26,6 +26,11 @@ interface JobFormProps {
 }
 
 export function JobForm({ onJobCreated }: JobFormProps) {
+  const {
+    allVersionLabels,
+    loading: versionsLoading,
+    error: versionsError,
+  } = useVersions()
   const [repoUrl, setRepoUrl] = useState(
     "https://github.com/Quozul/PicoLimbo.git"
   )
@@ -51,12 +56,17 @@ export function JobForm({ onJobCreated }: JobFormProps) {
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault()
-      setLoading(true)
       setError(null)
+      if (versionsLoading) return
+      if (versionsError) {
+        setError(versionsError)
+        return
+      }
+      setLoading(true)
 
       try {
         const versions =
-          selectedVersions.size === ALL_VERSION_LABELS.length
+          selectedVersions.size === allVersionLabels.length
             ? null
             : selectedVersions.size > 0
               ? Array.from(selectedVersions)
@@ -82,7 +92,21 @@ export function JobForm({ onJobCreated }: JobFormProps) {
         setLoading(false)
       }
     },
-    [repoUrl, ref, proxy, forwardingMethod, loginWaitTimeout, selectedPlugins, selectedSchematic, viewDistance, selectedVersions, onJobCreated]
+    [
+      repoUrl,
+      ref,
+      proxy,
+      forwardingMethod,
+      loginWaitTimeout,
+      selectedPlugins,
+      selectedSchematic,
+      viewDistance,
+      selectedVersions,
+      allVersionLabels,
+      versionsLoading,
+      versionsError,
+      onJobCreated,
+    ]
   )
 
   return (
@@ -228,7 +252,11 @@ export function JobForm({ onJobCreated }: JobFormProps) {
       )}
 
       {/* Submit */}
-      <Button type="submit" disabled={loading} className="mt-1 gap-2">
+      <Button
+        type="submit"
+        disabled={loading || versionsLoading || Boolean(versionsError)}
+        className="mt-1 gap-2"
+      >
         {loading ? (
           <>
             <Loader2 className="size-3.5 animate-spin" />

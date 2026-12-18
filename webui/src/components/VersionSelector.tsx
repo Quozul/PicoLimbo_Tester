@@ -1,10 +1,6 @@
 import { useState, useMemo, useCallback } from "react"
-import {
-  ALL_VERSIONS,
-  GROUPED_VERSIONS,
-  VERSION_GROUPS,
-  type ProxyType,
-} from "@/lib/versions"
+import { type ProxyType } from "@/lib/versions"
+import { useVersions } from "@/components/VersionsProvider"
 import { cn } from "@/lib/utils"
 import {
   Tooltip,
@@ -24,13 +20,18 @@ export function VersionSelector({
   onChange,
   proxy = "none",
 }: VersionSelectorProps) {
+  const {
+    versions,
+    groupedVersions,
+    versionGroups,
+    loading: versionsLoading,
+    error: versionsError,
+  } = useVersions()
   const [search, setSearch] = useState("")
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(
-    new Set(VERSION_GROUPS)
-  )
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
 
   const toggleGroup = useCallback((group: string) => {
-    setExpandedGroups((prev) => {
+    setCollapsedGroups((prev) => {
       const next = new Set(prev)
       if (next.has(group)) next.delete(group)
       else next.add(group)
@@ -40,7 +41,7 @@ export function VersionSelector({
 
   const selectAllGroup = useCallback(
     (group: string) => {
-      const versions = GROUPED_VERSIONS[group]
+      const versions = groupedVersions[group]
       const allSelected = versions.every((v) => selected.has(v.label))
       const next = new Set(selected)
       if (allSelected) {
@@ -50,7 +51,7 @@ export function VersionSelector({
       }
       onChange(next)
     },
-    [selected, onChange]
+    [groupedVersions, selected, onChange]
   )
 
   const toggleVersion = useCallback(
@@ -64,25 +65,25 @@ export function VersionSelector({
   )
 
   const selectAll = useCallback(() => {
-    if (selected.size === ALL_VERSIONS.length) {
+    if (selected.size === versions.length) {
       onChange(new Set())
     } else {
-      onChange(new Set(ALL_VERSIONS.map((v) => v.label)))
+      onChange(new Set(versions.map((v) => v.label)))
     }
-  }, [selected, onChange])
+  }, [selected, onChange, versions])
 
   const clearAll = useCallback(() => onChange(new Set()), [onChange])
 
   const filteredGroups = useMemo(() => {
-    if (!search.trim()) return VERSION_GROUPS
+    if (!search.trim()) return versionGroups
     const q = search.toLowerCase()
-    return VERSION_GROUPS.filter((group) =>
-      GROUPED_VERSIONS[group].some((v) => v.label.toLowerCase().includes(q))
+    return versionGroups.filter((group) =>
+      groupedVersions[group].some((v) => v.label.toLowerCase().includes(q))
     )
-  }, [search])
+  }, [search, versionGroups, groupedVersions])
 
   const totalSelected = selected.size
-  const totalCount = ALL_VERSIONS.length
+  const totalCount = versions.length
 
   return (
     <div className="flex flex-col gap-3 overflow-y-hidden">
@@ -102,7 +103,8 @@ export function VersionSelector({
           <button
             type="button"
             onClick={selectAll}
-            className="h-6 rounded-none border border-border bg-transparent px-2 text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            disabled={versionsLoading || Boolean(versionsError)}
+            className="h-6 rounded-none border border-border bg-transparent px-2 text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
           >
             All
           </button>
@@ -118,10 +120,20 @@ export function VersionSelector({
 
       {/* Version Groups */}
       <div className="flex scrollbar-thin flex-col gap-1 overflow-y-auto">
+        {versionsLoading && (
+          <div className="py-8 text-center text-xs text-muted-foreground">
+            Loading versions...
+          </div>
+        )}
+        {versionsError && (
+          <div className="py-8 text-center text-xs text-destructive">
+            {versionsError}
+          </div>
+        )}
         {filteredGroups.map((group) => {
-          const versions = GROUPED_VERSIONS[group]
+          const versions = groupedVersions[group]
           const groupSelected = versions.filter((v) => selected.has(v.label))
-          const isExpanded = expandedGroups.has(group)
+          const isExpanded = !collapsedGroups.has(group)
           const allInGroupSelected =
             versions.length > 0 && versions.every((v) => selected.has(v.label))
 
@@ -164,10 +176,10 @@ export function VersionSelector({
                     const isSelected = selected.has(v.label)
                     const hasWarning =
                       v.warning &&
-                      v.warning.onlyWithProxy !== null &&
-                      v.warning.onlyWithProxy === proxy
+                      v.warning.only_with_proxy !== null &&
+                      v.warning.only_with_proxy === proxy
                     const hasGeneralWarning =
-                      v.warning && v.warning.onlyWithProxy === null
+                      v.warning && v.warning.only_with_proxy === null
                     const shouldShowWarning = hasWarning || hasGeneralWarning
 
                     const chipContent = (
@@ -240,7 +252,7 @@ export function VersionSelector({
           )
         })}
 
-        {filteredGroups.length === 0 && (
+        {!versionsLoading && !versionsError && filteredGroups.length === 0 && (
           <div className="py-8 text-center text-xs text-muted-foreground">
             No versions match &ldquo;{search}&rdquo;
           </div>

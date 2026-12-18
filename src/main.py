@@ -13,9 +13,10 @@ from fastapi.staticfiles import StaticFiles
 
 from . import config, database
 from .builder import engine, worker
-from .models import JobCreate, JobInfo
+from .models import JobCreate, JobInfo, VersionInfo
 from .notifications import job_events
 from .orchestration import job_runner
+from .versions import ALL_VERSIONS, VERSION_WARNINGS
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -66,6 +67,26 @@ def _job_response(job: dict) -> dict:
 def health_check():
     """Liveness check."""
     return {"status": "ok"}
+
+
+@app.get(
+    "/versions",
+    response_model=list[VersionInfo],
+    summary="List supported Minecraft versions",
+)
+def list_versions() -> list[VersionInfo]:
+    """Return the versions supported by the API in display order."""
+    return [
+        VersionInfo(
+            major=version.major,
+            minor=version.minor,
+            patch=version.patch,
+            protocol_version=version.protocol_version,
+            label=str(version),
+            warning=VERSION_WARNINGS.get(str(version)),
+        )
+        for version in ALL_VERSIONS
+    ]
 
 
 @app.post(

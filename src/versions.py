@@ -239,6 +239,14 @@ ALL_VERSIONS: list[Version] = [
     Version(major=26, minor=2, patch=0, protocol_version=776),
 ]
 
+VERSION_WARNINGS: dict[str, dict[str, str | None]] = {
+    "1.16.4": {"only_with_proxy": None},
+    "1.16.5": {"only_with_proxy": None},
+    "1.19": {"only_with_proxy": "velocity"},
+    "1.19.1": {"only_with_proxy": "velocity"},
+    "1.19.2": {"only_with_proxy": "velocity"},
+}
+
 # First version for each unique protocol version, derived from ALL_VERSIONS.
 PROTOCOL_VERSIONS: list[Version] = [
     v

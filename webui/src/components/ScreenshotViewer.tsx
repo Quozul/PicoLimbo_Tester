@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react"
 import { type JobInfo } from "@/lib/api"
 import { onJobUpdate } from "@/lib/jobEvents"
 import { cn } from "@/lib/utils"
-import { ALL_VERSIONS } from "@/lib/versions"
+import { useVersions } from "@/components/VersionsProvider"
 import { Eye, EyeOff, X, Maximize2 } from "lucide-react"
 
 interface ScreenshotViewerProps {
@@ -20,6 +20,7 @@ function buildScreenshotMap(jobData: JobInfo): Map<string, string> {
 }
 
 export function ScreenshotViewer({ job }: ScreenshotViewerProps) {
+  const { versions } = useVersions()
   const [screenshotUrls, setScreenshotUrls] = useState<Map<string, string>>(
     () => buildScreenshotMap(job)
   )
@@ -65,8 +66,8 @@ export function ScreenshotViewer({ job }: ScreenshotViewerProps) {
   const visibleItems = Array.from(screenshotUrls.entries())
     .filter(([id]) => visible.has(id))
     .sort((a, b) => {
-      const verA = ALL_VERSIONS.find((v) => v.label === a[0])
-      const verB = ALL_VERSIONS.find((v) => v.label === b[0])
+      const verA = versions.find((v) => v.label === a[0])
+      const verB = versions.find((v) => v.label === b[0])
       if (!verA && !verB) return 0
       if (!verA) return 1
       if (!verB) return -1

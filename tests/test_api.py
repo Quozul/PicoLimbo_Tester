@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.main import app
+from src.versions import ALL_VERSIONS
 
 
 # ---------------------------------------------------------------------------
@@ -87,6 +88,43 @@ class TestHealthCheck:
         resp = client.get("/health")
         assert resp.status_code == 200
         assert resp.json() == {"status": "ok"}
+
+
+# ===========================================================================
+# GET /versions
+# ===========================================================================
+
+
+class TestListVersions:
+
+    def test_returns_all_supported_versions(self, client):
+        resp = client.get("/versions")
+
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data) == len(ALL_VERSIONS)
+        assert data[0] == {
+            "major": 1,
+            "minor": 7,
+            "patch": 2,
+            "protocol_version": 4,
+            "label": "1.7.2",
+            "warning": None,
+        }
+        assert data[-1]["label"] == "26.2"
+        assert data[-1]["protocol_version"] == 776
+
+    def test_includes_compatibility_warnings(self, client):
+        resp = client.get("/versions")
+
+        assert resp.status_code == 200
+        versions = {version["label"]: version for version in resp.json()}
+        assert versions["1.16.4"]["warning"] == {"only_with_proxy": None}
+        assert versions["1.16.5"]["warning"] == {"only_with_proxy": None}
+        assert versions["1.19"]["warning"] == {"only_with_proxy": "velocity"}
+        assert versions["1.19.1"]["warning"] == {"only_with_proxy": "velocity"}
+        assert versions["1.19.2"]["warning"] == {"only_with_proxy": "velocity"}
+        assert versions["1.19.3"]["warning"] is None
 
 
 # ===========================================================================

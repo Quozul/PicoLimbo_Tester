@@ -6,6 +6,23 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 
+class VersionWarning(BaseModel):
+    """Compatibility warning attached to a Minecraft version."""
+
+    only_with_proxy: Optional[str] = None
+
+
+class VersionInfo(BaseModel):
+    """API representation of a supported Minecraft version."""
+
+    major: int
+    minor: int
+    patch: int
+    protocol_version: int
+    label: str
+    warning: Optional[VersionWarning] = None
+
+
 class JobCreate(BaseModel):
     """Request body for POST /jobs."""
 

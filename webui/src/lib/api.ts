@@ -1,4 +1,5 @@
 import { z } from "zod"
+import type { MinecraftVersion } from "./versions"
 
 // ─── Zod Schemas ───────────────────────────────────────────────────────────────
 
@@ -47,6 +48,19 @@ export const JobInfoSchema = z.object({
   view_distance: z.number().int().positive().nullable().optional(),
 })
 
+export const VersionWarningSchema = z.object({
+  only_with_proxy: z.enum(["none", "velocity", "bungeecord"]).nullable(),
+})
+
+export const MinecraftVersionSchema = z.object({
+  major: z.number().int(),
+  minor: z.number().int(),
+  patch: z.number().int(),
+  protocol_version: z.number().int(),
+  label: z.string(),
+  warning: VersionWarningSchema.nullable().optional(),
+})
+
 export type JobCreateInput = z.infer<typeof JobCreateSchema>
 
 export const ProxyOptions = [
@@ -84,6 +98,15 @@ async function request<T>(
 }
 
 // ─── Endpoints ─────────────────────────────────────────────────────────────────
+
+/**
+ * GET /versions
+ * List all Minecraft versions supported by the API.
+ */
+export async function listVersions(): Promise<MinecraftVersion[]> {
+  const data = await request<unknown>("GET", "/versions")
+  return z.array(MinecraftVersionSchema).parse(data)
+}
 
 /**
  * POST /jobs
