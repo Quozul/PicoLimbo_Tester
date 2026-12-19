@@ -3,7 +3,7 @@
 import subprocess
 import time
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
@@ -254,10 +254,12 @@ class TestWaitForGame:
         mock_wm.search_by_name.assert_called_once_with("Minecraft")
 
     def test_falls_back_to_class_name(self, screenshots_dir):
-        """Wait for game falls back to window class name."""
+        """Wait for game falls back to current and legacy window classes."""
         mock_wm = MagicMock()
         mock_wm.search_by_name.return_value = None
-        mock_wm.search_by_class.return_value = "54321"
+        mock_wm.search_by_class.side_effect = lambda class_name: (
+            None if class_name == "com.mojang.minecraft" else "54321"
+        )
         mock_wm.get_geometry.return_value = {"x": 0, "y": 0, "width": 1024, "height": 768}
         mock_screen = MagicMock()
         mock_screen.wait_for_region.return_value = True
@@ -273,7 +275,10 @@ class TestWaitForGame:
         window_id = service._wait_for_game(Version.from_string("1.21.1"))
 
         assert window_id == "54321"
-        mock_wm.search_by_class.assert_called_once_with("java")
+        assert mock_wm.search_by_class.call_args_list == [
+            call("com.mojang.minecraft"),
+            call("java"),
+        ]
 
     def test_moves_lwjgl2_window_to_origin(self, screenshots_dir):
         """Wait for game moves LWJGL2 window to (0, 0)."""

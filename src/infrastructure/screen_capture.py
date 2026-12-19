@@ -1,4 +1,4 @@
-"""Capture the visible Minecraft window using its screen geometry."""
+"""Capture the entire virtual monitor for vision and screenshots."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ class ScreenCaptureError(RuntimeError):
 
 
 class ScreenCapture:
-    """Capture screen regions through an injected screenshot grabber."""
+    """Capture the virtual monitor through an injected screenshot grabber."""
 
     def __init__(
         self,
@@ -27,18 +27,19 @@ class ScreenCapture:
         self._grabber = grabber
 
     def capture(self, window_id: str) -> tuple[Image.Image, dict[str, int]]:
-        """Return an RGB screenshot and the geometry used to capture it."""
-        geometry = self._window_manager.get_geometry(window_id)  # type: ignore[attr-defined]
-        if not geometry:
-            raise ScreenCaptureError(f"Window geometry is unavailable for {window_id}")
-
-        left = geometry["x"]
-        top = geometry["y"]
-        bbox = (left, top, left + geometry["width"], top + geometry["height"])
+        """Return a full-monitor RGB screenshot and its coordinate geometry."""
         try:
-            image = self._grabber(bbox=bbox)
+            image = self._grabber()
         except Exception as exc:
             raise ScreenCaptureError(f"Could not capture window {window_id}") from exc
         if image is None:
             raise ScreenCaptureError(f"Could not capture window {window_id}")
-        return image.convert("RGB"), geometry
+
+        rgb_image = image.convert("RGB")
+        geometry = {
+            "x": 0,
+            "y": 0,
+            "width": rgb_image.width,
+            "height": rgb_image.height,
+        }
+        return rgb_image, geometry

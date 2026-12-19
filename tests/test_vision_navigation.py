@@ -148,6 +148,9 @@ def test_agent_parses_exactly_one_tool_call(monkeypatch: pytest.MonkeyPatch) -> 
     assert "Do not add another server" in prompt
     assert "first check for a server named PicoLimbo or pico_limbo" in prompt
     assert "You may click Edit to inspect the IP" in prompt
+    assert "white border" in prompt
+    assert "exactly two tool calls" in prompt
+    assert "Never click the same entry more than once" in prompt
 
 
 def test_agent_parses_bounded_tool_batch() -> None:
@@ -400,6 +403,29 @@ def test_navigator_executes_add_server_batch_in_order() -> None:
     assert input_controller.click.call_count == 4
 
 
+def test_navigator_executes_server_selection_and_join_batch() -> None:
+    agent = MagicMock()
+    agent.decide.return_value = (
+        _action(screen="server_list", x=0.3, y=0.35),
+        _action(screen="join_server", x=0.19, y=0.83),
+    )
+    capture = MagicMock()
+    capture.capture.return_value = (
+        _image(),
+        {"x": 0, "y": 0, "width": 100, "height": 50},
+    )
+    input_controller = MagicMock()
+    navigator = VisionNavigator(
+        agent, input_controller, capture, sleep=lambda _: None, transition_timeout=0
+    )
+
+    result = navigator.navigate("window")
+
+    assert result.join_initiated is True
+    assert input_controller.click.call_count == 2
+    assert agent.decide.call_count == 1
+
+
 def test_navigator_can_click_done_from_server_address_field() -> None:
     agent = MagicMock()
     agent.decide.side_effect = [
@@ -594,3 +620,28 @@ def test_navigator_wait_on_multiplayer_does_not_finish_navigation() -> None:
 
     assert result.join_initiated is True
     assert agent.decide.call_count == 3
+
+
+def test_navigator_allows_repeated_waits_until_join_is_observed() -> None:
+    agent = MagicMock()
+    agent.decide.return_value = _action(tool="wait", screen="loading", seconds=0.0)
+    capture = MagicMock()
+    capture.capture.return_value = (
+        _image(),
+        {"x": 0, "y": 0, "width": 100, "height": 50},
+    )
+    navigator = VisionNavigator(
+        agent,
+        MagicMock(),
+        capture,
+        sleep=lambda _: None,
+        transition_timeout=0,
+        max_turns=5,
+    )
+
+    result = navigator.navigate(
+        "window", should_stop=lambda: agent.decide.call_count >= 4
+    )
+
+    assert result.join_initiated is True
+    assert agent.decide.call_count == 4

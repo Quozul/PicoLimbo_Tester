@@ -145,7 +145,9 @@ class VisionNavigator:
             repeated_actions = (
                 repeated_actions + 1 if signature == last_signature else 1
             )
-            if repeated_actions > 2:
+            if repeated_actions > 2 and any(
+                action.tool != "wait" for action, _ in prepared
+            ):
                 screen = prepared[-1][1]
                 raise NavigationError(
                     f"Vision repeated the same action on {screen}: {prepared[-1][0].reason}"

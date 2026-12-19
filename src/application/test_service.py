@@ -315,6 +315,8 @@ class TestService:
             if window_id is None:
                 window_id = self._wm.search_by_name("Minecraft 1.13")
             if window_id is None:
+                window_id = self._wm.search_by_class("com.mojang.minecraft")
+            if window_id is None:
                 window_id = self._wm.search_by_class("java")
 
             if window_id:
