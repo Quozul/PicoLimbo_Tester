@@ -237,6 +237,9 @@ ALL_VERSIONS: list[Version] = [
     Version(major=26, minor=1, patch=1, protocol_version=775),
     Version(major=26, minor=1, patch=2, protocol_version=775),
     Version(major=26, minor=2, patch=0, protocol_version=776),
+    Version(major=26, minor=3, patch=0, protocol_version=777),
+    Version(major=26, minor=4, patch=0, protocol_version=778),
+    Version(major=26, minor=4, patch=1, protocol_version=779),
 ]
 
 VERSION_WARNINGS: dict[str, dict[str, str | None]] = {

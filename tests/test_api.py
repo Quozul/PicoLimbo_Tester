@@ -111,8 +111,12 @@ class TestListVersions:
             "label": "1.7.2",
             "warning": None,
         }
-        assert data[-1]["label"] == "26.2"
-        assert data[-1]["protocol_version"] == 776
+        assert data[-1]["label"] == "26.4.1"
+        assert data[-1]["protocol_version"] == 779
+        versions = {version["label"]: version for version in data}
+        assert versions["26.3"]["protocol_version"] == 777
+        assert versions["26.4"]["protocol_version"] == 778
+        assert versions["26.4.1"]["protocol_version"] == 779
 
     def test_includes_compatibility_warnings(self, client):
         resp = client.get("/versions")

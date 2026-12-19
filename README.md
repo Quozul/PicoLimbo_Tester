@@ -4,7 +4,7 @@
 
 **A Docker-based test harness for verifying [PicoLimbo](https://github.com/Quozul/PicoLimbo) against real Minecraft clients**
 
-*Supporting 81 Minecraft versions from 1.7.2 through 26.1.2*
+*Supporting 85 Minecraft versions from 1.7.2 through 26.4.1*
 
 [![Docker](https://img.shields.io/badge/Docker-Ready-blue)](https://www.docker.com/)
 [![Python](https://img.shields.io/badge/Python-3.12+-blue)](https://www.python.org/)
@@ -33,7 +33,7 @@ Clones the PicoLimbo repository, builds the Rust binary, and caches artifacts. S
 
 ### 🎮 Multi-Version Client Testing
 
-Launches real Minecraft clients for each requested version, from **1.7.2 to 26.1.2**, connecting them all to the same PicoLimbo server instance.
+Launches real Minecraft clients for each requested version, from **1.7.2 to 26.4.1**, connecting them all to the same PicoLimbo server instance.
 
 ### 📸 Screenshot Verification
 

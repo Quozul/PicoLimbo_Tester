@@ -19,6 +19,15 @@ class TestModuleLevelData:
         assert "1.12.2" in versions_str
         assert "1.16.5" in versions_str
         assert "26.1.2" in versions_str
+        assert "26.3" in versions_str
+        assert "26.4" in versions_str
+        assert "26.4.1" in versions_str
+
+    def test_new_release_protocol_versions(self):
+        protocols = {str(version): version.protocol_version for version in ALL_VERSIONS}
+        assert protocols["26.3"] == 777
+        assert protocols["26.4"] == 778
+        assert protocols["26.4.1"] == 779
 
     def test_protocol_versions_length(self):
         assert len(PROTOCOL_VERSIONS) < len(ALL_VERSIONS)
