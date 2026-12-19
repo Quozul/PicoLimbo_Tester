@@ -19,6 +19,7 @@ from src.config import SERVER_ADDRESS
 from src.domain.value_objects import TestResult, Version
 from src.infrastructure.connection_monitor import ProcessLogMonitor
 from src.infrastructure.minecraft_launcher import MinecraftLauncher
+from src.infrastructure.log_stream import ProcessLogReader
 from src.infrastructure.screen_capture import ScreenCapture
 from src.infrastructure.screen_region import ScreenRegionMatcher
 from src.infrastructure.window_manager import WindowManager
@@ -47,6 +48,7 @@ class TestContext:
 
     process: subprocess.Popen | None = None
     window_id: str | None = None
+    log_reader: ProcessLogReader | None = None
 
 
 class TestService:
@@ -135,8 +137,15 @@ class TestService:
             # Start Minecraft
             cmd = self._minecraft.get_command(version_str)
             context.process = subprocess.Popen(
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="ignore",
             )
+            context.log_reader = ProcessLogReader(context.process, "minecraft")
+            context.log_reader.start()
 
             # Wait for game window and position it
             window_id = self._wait_for_game(version, use_vision=vision_requested)
@@ -418,6 +427,8 @@ class TestService:
                 context.process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 context.process.kill()
+        if context and context.log_reader is not None:
+            context.log_reader.stop()
 
     def _get_quit_region(self, version: Version) -> tuple[int, int, int, int]:
         """Get the quit button region for a version.

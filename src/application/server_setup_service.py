@@ -32,6 +32,7 @@ from ..infrastructure.config_writer import (
     build_server_config,
 )
 from ..infrastructure.connection_monitor import ProcessLogMonitor
+from ..infrastructure.log_stream import ProcessLogReader
 from ..proxy.factory import ProxyFactory
 from .server_context import ServerContext
 
@@ -118,6 +119,7 @@ class ServerSetupService:
         proxy = self._proxy_factory.create(job.proxy_type)
         proxy_proc: subprocess.Popen[str] | None = None
         pico_limbo_proc: subprocess.Popen[str] | None = None
+        proxy_log_reader: ProcessLogReader | None = None
 
         if job.proxy_type != ProxyType.NONE and proxy is not None:
             # Download jar if needed
@@ -129,6 +131,8 @@ class ServerSetupService:
                 jar_path=jar_path,
                 plugins=job.plugins or [],
             )
+            proxy_log_reader = ProcessLogReader(proxy_proc, "proxy")
+            proxy_log_reader.start()
 
         # Regenerate client configuration from scratch for each job.
         client_dir = game_directory if game_directory is not None else proxy_dir
@@ -182,6 +186,7 @@ class ServerSetupService:
             pico_limbo_proc,
             lambda: self._cleanup(proxy, proxy_proc, pico_limbo_proc),
             connection_monitor=connection_monitor,
+            log_readers=[proxy_log_reader] if proxy_log_reader is not None else [],
         )
 
     def _stage_schematic(

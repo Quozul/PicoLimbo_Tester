@@ -10,6 +10,8 @@ import threading
 import time
 from dataclasses import dataclass
 
+from .log_stream import LogEventHub, log_events
+
 logger = logging.getLogger(__name__)
 
 
@@ -29,8 +31,13 @@ class ProcessLogMonitor:
     _JOIN = re.compile(r"(?P<username>[A-Za-z0-9_]{1,16}) joined the game")
     _LEAVE = re.compile(r"(?P<username>[A-Za-z0-9_]{1,16}) left the game")
 
-    def __init__(self, process: subprocess.Popen[str]) -> None:
+    def __init__(
+        self,
+        process: subprocess.Popen[str],
+        log_hub: LogEventHub = log_events,
+    ) -> None:
         self._process = process
+        self._log_hub = log_hub
         self._events: list[ConnectionEvent] = []
         self._condition = threading.Condition()
         self._stop_event = threading.Event()
@@ -64,6 +71,7 @@ class ProcessLogMonitor:
     def record_line(self, line: str) -> None:
         """Parse one server log line and notify waiters."""
         line = line.rstrip("\r\n")
+        self._log_hub.publish("picolimbo", line)
         if line:
             logger.info("PicoLimbo: %s", line)
         with self._condition:

@@ -104,6 +104,23 @@ class TestTestVersion:
         assert result.error is None
         mock_minecraft.get_command.assert_called_once_with("1.21.1")
 
+    def test_starts_minecraft_output_reader(self, service):
+        mock_process = MagicMock()
+        mock_process.poll.return_value = None
+        mock_process.stdout = None
+        mock_process.stderr = None
+
+        with (
+            patch("subprocess.Popen", return_value=mock_process),
+            patch("src.application.test_service.ProcessLogReader") as reader_cls,
+            patch.object(service, "_capture_screenshot", return_value=None),
+        ):
+            service.test_version("1.21.1", "abc123def456")
+
+        reader_cls.assert_called_once_with(mock_process, "minecraft")
+        reader_cls.return_value.start.assert_called_once_with()
+        reader_cls.return_value.stop.assert_called_once_with()
+
     def test_returns_failed_result_on_error(self, service):
         """Test service returns failed result when an exception occurs."""
         mock_minecraft = MagicMock()

@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import config, database
 from .builder import engine, worker
+from .infrastructure.log_stream import WebSocketLogHandler, log_events
 from .models import JobCreate, JobInfo, VersionInfo
 from .notifications import job_events
 from .orchestration import job_runner
@@ -20,6 +21,11 @@ from .versions import ALL_VERSIONS, VERSION_WARNINGS
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+app_log_handler = WebSocketLogHandler(log_events)
+app_log_handler.setFormatter(
+    logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+)
+logging.getLogger().addHandler(app_log_handler)
 
 app = FastAPI(
     title="PicoLimbo Build API",
@@ -248,6 +254,24 @@ async def jobs_events(websocket: WebSocket):
         logger.exception("WebSocket connection error")
     finally:
         job_events.unsubscribe(queue)
+
+
+@app.websocket("/ws/logs")
+async def logs_events(websocket: WebSocket):
+    """Send retained log entries followed by live entries from all sources."""
+    await websocket.accept()
+    queue, snapshot = log_events.subscribe()
+    try:
+        await websocket.send_json({"type": "snapshot", "logs": snapshot})
+        while True:
+            entry = await queue.get()
+            await websocket.send_json({"type": "log", "entry": entry})
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        logger.exception("Log WebSocket connection error")
+    finally:
+        log_events.unsubscribe(queue)
 
 
 # ─── Plugin Endpoints ────────────────────────────────────────────────────────

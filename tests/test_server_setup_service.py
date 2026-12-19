@@ -211,6 +211,43 @@ class TestServerSetupService:
             # Verify pico_limbo subprocess was started
             mock_popen.assert_called_once()
 
+    def test_setup_starts_proxy_output_reader(
+        self,
+        mock_job,
+        temp_builds_dir,
+        mock_proxy_manager,
+        mock_config_writer,
+        tmp_path,
+    ):
+        from src.proxy.factory import ProxyFactory
+
+        proxy_factory = MagicMock(spec=ProxyFactory)
+        proxy_factory.create.return_value = mock_proxy_manager
+        service = ServerSetupService(proxy_factory, mock_config_writer)
+        proxy_dir = tmp_path / "proxy"
+        proxy_dir.mkdir()
+        proxy_proc = MagicMock()
+        mock_proxy_manager.start.return_value = proxy_proc
+        pico_proc = MagicMock()
+        pico_proc.poll.return_value = None
+
+        with (
+            patch("subprocess.Popen", return_value=pico_proc),
+            patch(
+                "src.application.server_setup_service.ProcessLogReader"
+            ) as reader_cls,
+        ):
+            service.setup(
+                mock_job,
+                temp_builds_dir,
+                proxy_dir,
+                tmp_path / "plugins",
+                tmp_path / "webui",
+            )
+
+        reader_cls.assert_called_once_with(proxy_proc, "proxy")
+        reader_cls.return_value.start.assert_called_once_with()
+
     def test_setup_fails_when_artifact_missing(
         self,
         mock_job,
