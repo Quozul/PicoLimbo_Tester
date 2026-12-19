@@ -7,7 +7,7 @@
 *Supporting 85 Minecraft versions from 1.7.2 through 26.4.1*
 
 [![Docker](https://img.shields.io/badge/Docker-Ready-blue)](https://www.docker.com/)
-[![Python](https://img.shields.io/badge/Python-3.12+-blue)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-3.14+-blue)](https://www.python.org/)
 
 [💬 Join the conversation](https://discord.gg/M2a9dxJPRy) • [📖 PicoLimbo](https://github.com/Quozul/PicoLimbo)
 
