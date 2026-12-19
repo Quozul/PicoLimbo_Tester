@@ -39,9 +39,12 @@ from .infrastructure.cargo_build import CargoBuildAdapter
 from .infrastructure.config_writer import ConfigWriter
 from .infrastructure.git_repository import GitRepository
 from .infrastructure.minecraft_launcher import MinecraftLauncher
+from .infrastructure.screen_capture import ScreenCapture
 from .infrastructure.screen_region import ScreenRegionMatcher
 from .infrastructure.window_manager import WindowManager
 from .minecraft.input import VirtualInputController
+from .minecraft.navigation import VisionNavigator
+from .minecraft.vision import LangChainVisionAgent
 from .proxy.factory import ProxyFactory
 
 # ─── Shared instances (can be overridden by tests) ────────────────────────
@@ -55,6 +58,10 @@ _artifact_repo: PaperMCRepository | None = None
 _minecraft: MinecraftLauncher | None = None
 _window_manager: WindowManager | None = None
 _screen_matcher: ScreenRegionMatcher | None = None
+_virtual_input: VirtualInputController | None = None
+_screen_capture: ScreenCapture | None = None
+_vision_agent: LangChainVisionAgent | None = None
+_navigator: VisionNavigator | None = None
 _test_service: TestService | None = None
 
 
@@ -199,22 +206,57 @@ def get_screen_matcher() -> ScreenRegionMatcher:
     return _screen_matcher
 
 
-def get_test_service() -> TestService:
-    """Get the shared TestService instance (lazy-created).
+def get_virtual_input() -> VirtualInputController:
+    """Get the input controller shared by navigation and the test service."""
+    global _virtual_input
+    if _virtual_input is None:
+        _virtual_input = VirtualInputController()
+    return _virtual_input
 
-    Returns
-    -------
-    TestService
-        The shared TestService instance.
-    """
+
+def get_screen_capture() -> ScreenCapture:
+    """Get the shared window screenshot adapter."""
+    global _screen_capture
+    if _screen_capture is None:
+        _screen_capture = ScreenCapture(get_window_manager())
+    return _screen_capture
+
+
+def get_vision_agent() -> LangChainVisionAgent:
+    """Get the lazy LangChain/LiteLLM vision client."""
+    global _vision_agent
+    if _vision_agent is None:
+        _vision_agent = LangChainVisionAgent(
+            debug_dir=config.SCREENSHOTS_DIR / "vision_debug"
+        )
+    return _vision_agent
+
+
+def get_navigator() -> VisionNavigator:
+    """Get the shared one-shot vision navigator."""
+    global _navigator
+    if _navigator is None:
+        _navigator = VisionNavigator(
+            get_vision_agent(),
+            get_virtual_input(),
+            get_screen_capture(),
+        )
+    return _navigator
+
+
+def get_test_service() -> TestService:
+    """Get the shared TestService instance (lazy-created)."""
     global _test_service
     if _test_service is None:
         _test_service = TestService(
             minecraft=get_minecraft(),
             window_manager=get_window_manager(),
             screen_matcher=get_screen_matcher(),
-            input_controller=VirtualInputController(),
+            input_controller=get_virtual_input(),
             screenshots_dir=config.SCREENSHOTS_DIR,
+            navigator=get_navigator(),
+            visual_agent=get_vision_agent(),
+            screen_capture=get_screen_capture(),
         )
     return _test_service
 
@@ -226,6 +268,7 @@ def reset() -> None:
     """
     global _git_repo, _cargo, _build_service, _config_writer, _proxy_factory, _artifact_repo
     global _minecraft, _window_manager, _screen_matcher, _test_service
+    global _virtual_input, _screen_capture, _vision_agent, _navigator
     _git_repo = None
     _cargo = None
     _build_service = None
@@ -235,6 +278,10 @@ def reset() -> None:
     _minecraft = None
     _window_manager = None
     _screen_matcher = None
+    _virtual_input = None
+    _screen_capture = None
+    _vision_agent = None
+    _navigator = None
     _test_service = None
 
 
@@ -248,6 +295,10 @@ __all__ = [
     "get_minecraft",
     "get_window_manager",
     "get_screen_matcher",
+    "get_virtual_input",
+    "get_screen_capture",
+    "get_vision_agent",
+    "get_navigator",
     "get_test_service",
     "reset",
 ]

@@ -31,11 +31,27 @@ class VirtualInputController:
         subprocess.run(["xdotool", "mousemove", str(x), str(y)], capture_output=True)
 
     def click(self, x: int | None = None, y: int | None = None):
+        self._activate()
         if x is not None and y is not None:
             logger.info("VirtualInputController: moving to (%d, %d)", x, y)
             self.move_to(x, y)
         logger.info("VirtualInputController: clicking (window_id=%s)", self.window_id)
         subprocess.run(["xdotool", "click", "1"], capture_output=True)
+
+    def key(self, key: str):
+        """Press a validated xdotool key name."""
+        self._activate()
+        logger.info("VirtualInputController: key=%s", key)
+        subprocess.run(["xdotool", "key", key], capture_output=True)
+
+    def type_text(self, text: str):
+        """Type literal text without invoking a shell."""
+        self._activate()
+        logger.info("VirtualInputController: typing text length=%d", len(text))
+        subprocess.run(
+            ["xdotool", "type", "--clearmodifiers", "--", text],
+            capture_output=True,
+        )
 
     def close(self):
         pass

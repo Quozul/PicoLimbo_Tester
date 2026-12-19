@@ -17,6 +17,9 @@ if TYPE_CHECKING:
     from ..proxy.base import ProxyManager
 
 from ..config import (
+    BUILTIN_VISUAL_FIXTURE,
+    BUILTIN_VISUAL_SPAWN_POSITION,
+    BUILTIN_VISUAL_SPAWN_ROTATION,
     PICO_LIMBO_INTERNAL_PORT,
     SCHEMATICS_DIR,
     SERVER_ADDRESS,
@@ -28,6 +31,7 @@ from ..infrastructure.config_writer import (
     ServerEntry,
     build_server_config,
 )
+from ..infrastructure.connection_monitor import ProcessLogMonitor
 from ..proxy.factory import ProxyFactory
 from .server_context import ServerContext
 
@@ -67,6 +71,9 @@ class ServerSetupService:
         proxy_dir: Path,
         plugins_dir: Path,
         webui_dir: Path,
+        *,
+        game_directory: Path | None = None,
+        use_builtin_visual_fixture: bool = False,
     ) -> ServerContext:
         """Set up proxy, config, and PicoLimbo subprocess.
 
@@ -100,7 +107,12 @@ class ServerSetupService:
             raise RuntimeError(f"Artifact not found: {artifact_path}")
 
         # Stage the schematic (fail fast before any subprocess is started)
-        staged_schematic = self._stage_schematic(job, proxy_dir)
+        use_builtin_fixture = use_builtin_visual_fixture and not job.schematic_file
+        staged_schematic = self._stage_schematic(
+            job,
+            proxy_dir,
+            use_builtin_visual_fixture=use_builtin_fixture,
+        )
 
         # Start proxy if needed
         proxy = self._proxy_factory.create(job.proxy_type)
@@ -118,13 +130,14 @@ class ServerSetupService:
                 plugins=job.plugins or [],
             )
 
-        # Write config files
+        # Regenerate client configuration from scratch for each job.
+        client_dir = game_directory if game_directory is not None else proxy_dir
         self._config.write_servers_dat(
-            proxy_dir / "servers.dat",
+            client_dir / "servers.dat",
             [ServerEntry(address=SERVER_ADDRESS, name="pico_limbo")],
         )
         self._config.write_options_txt(
-            proxy_dir / "options.txt",
+            client_dir / "options.txt",
             job.mc_version,
         )
         # PicoLimbo server config: behind the proxy it must bind the internal
@@ -141,6 +154,12 @@ class ServerSetupService:
             ),
             view_distance=job.view_distance,
             bind=bind,
+            spawn_position=(
+                BUILTIN_VISUAL_SPAWN_POSITION if use_builtin_fixture else None
+            ),
+            spawn_rotation=(
+                BUILTIN_VISUAL_SPAWN_ROTATION if use_builtin_fixture else None
+            ),
         )
         self._config.write_server_toml(
             proxy_dir / SERVER_CONFIG_FILENAME, server_config
@@ -155,48 +174,39 @@ class ServerSetupService:
             login_wait_timeout=job.login_wait_timeout,
         )
 
+        connection_monitor = ProcessLogMonitor(pico_limbo_proc)
+        connection_monitor.start()
         return ServerContext(
             proxy,
             proxy_proc,
             pico_limbo_proc,
             lambda: self._cleanup(proxy, proxy_proc, pico_limbo_proc),
+            connection_monitor=connection_monitor,
         )
 
-    def _stage_schematic(self, job: Job, proxy_dir: Path) -> Path | None:
-        """Copy the job's schematic into the stage directory.
-
-        PicoLimbo resolves ``world.experimental.schematic_file`` against
-        the process working directory, so callers should use the returned
-        absolute path in the generated ``server.toml``.
-
-        Parameters
-        ----------
-        job : Job
-            The job being executed.
-        proxy_dir : Path
-            Per-job stage directory.
-
-        Returns
-        -------
-        Path | None
-            Absolute path of the staged schematic, or ``None`` when the
-            job has no schematic.
-
-        Raises
-        ------
-        RuntimeError
-            If the schematic file is missing from the upload directory.
-        """
-        if not job.schematic_file:
+    def _stage_schematic(
+        self,
+        job: Job,
+        proxy_dir: Path,
+        *,
+        use_builtin_visual_fixture: bool = False,
+    ) -> Path | None:
+        """Copy an uploaded or built-in schematic into the stage directory."""
+        if job.schematic_file:
+            safe_name = Path(job.schematic_file).name
+            source = SCHEMATICS_DIR / safe_name
+            if not source.is_file():
+                raise RuntimeError(
+                    f"Schematic file not found: {job.schematic_file} "
+                    f"(looked in {SCHEMATICS_DIR})"
+                )
+        elif use_builtin_visual_fixture:
+            source = BUILTIN_VISUAL_FIXTURE
+            safe_name = source.name
+            if not source.is_file():
+                raise RuntimeError(f"Built-in visual fixture not found: {source}")
+        else:
             return None
-
-        safe_name = Path(job.schematic_file).name
-        source = SCHEMATICS_DIR / safe_name
-        if not source.is_file():
-            raise RuntimeError(
-                f"Schematic file not found: {job.schematic_file} "
-                f"(looked in {SCHEMATICS_DIR})"
-            )
 
         dest = proxy_dir / safe_name
         shutil.copy2(str(source), str(dest))

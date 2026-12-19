@@ -11,17 +11,32 @@ import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+from PIL import Image
+
+from src.config import SERVER_ADDRESS
 from src.domain.value_objects import TestResult, Version
+from src.infrastructure.connection_monitor import ProcessLogMonitor
 from src.infrastructure.minecraft_launcher import MinecraftLauncher
+from src.infrastructure.screen_capture import ScreenCapture
 from src.infrastructure.screen_region import ScreenRegionMatcher
 from src.infrastructure.window_manager import WindowManager
 from src.minecraft.input import VirtualInputController
+from src.minecraft.navigation import NavigationResult, VisionNavigator
+from src.minecraft.vision import LangChainVisionAgent, VisualAssessment
 from src.versions import VersionSupport
+
+if TYPE_CHECKING:
+    from src.application.server_context import ServerContext
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
 __all__ = ["TestService", "TestContext"]
+
+VISUAL_MARKER = "PICO_LIMBO_OK"
+MINIMUM_VISUAL_SCHEMATIC_VERSION = Version.from_string("1.16")
 
 
 @dataclass
@@ -64,12 +79,22 @@ class TestService:
         screen_matcher: ScreenRegionMatcher,
         input_controller: VirtualInputController,
         screenshots_dir: Path,
+        navigator: VisionNavigator | None = None,
+        visual_agent: LangChainVisionAgent | None = None,
+        screen_capture: ScreenCapture | None = None,
+        connection_monitor: ProcessLogMonitor | None = None,
+        keep_alive_observation_seconds: float = 35.0,
     ) -> None:
         self._minecraft = minecraft
         self._wm = window_manager
         self._screen = screen_matcher
         self._input = input_controller
         self._screenshots_dir = screenshots_dir
+        self._navigator = navigator
+        self._visual_agent = visual_agent
+        self._screen_capture = screen_capture
+        self._connection_monitor = connection_monitor
+        self._keep_alive_observation_seconds = keep_alive_observation_seconds
         self._version_support = VersionSupport()
 
     # ------------------------------------------------------------------
@@ -81,6 +106,10 @@ class TestService:
         version_str: str,
         commit_hash: str,
         login_wait_timeout: int = 30,
+        *,
+        server_context: "ServerContext | None" = None,
+        schematic_file: str | None = None,
+        use_builtin_visual_fixture: bool = False,
     ) -> TestResult:
         """Test a single Minecraft version.
 
@@ -100,6 +129,7 @@ class TestService:
         """
         version = Version.from_string(version_str)
         context = TestContext()
+        vision_requested = server_context is not None or self._navigator is not None
 
         try:
             # Start Minecraft
@@ -109,11 +139,23 @@ class TestService:
             )
 
             # Wait for game window and position it
-            window_id = self._wait_for_game(version)
+            window_id = self._wait_for_game(version, use_vision=vision_requested)
             context.window_id = window_id
 
             # Set window and navigate to multiplayer
             self._input.set_window(window_id)
+            if vision_requested:
+                return self._run_vision_flow(
+                    version=version,
+                    commit_hash=commit_hash,
+                    login_wait_timeout=login_wait_timeout,
+                    window_id=window_id,
+                    context=context,
+                    server_context=server_context,
+                    schematic_file=schematic_file,
+                    use_builtin_visual_fixture=use_builtin_visual_fixture,
+                )
+
             self._log_to_multiplayer(version)
 
             # Wait for server to be ready
@@ -143,7 +185,113 @@ class TestService:
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _wait_for_game(self, version: Version) -> str:
+    def _run_vision_flow(
+        self,
+        *,
+        version: Version,
+        commit_hash: str,
+        login_wait_timeout: int,
+        window_id: str,
+        context: TestContext,
+        server_context: "ServerContext | None",
+        schematic_file: str | None,
+        use_builtin_visual_fixture: bool,
+    ) -> TestResult:
+        if self._navigator is None or self._screen_capture is None:
+            raise RuntimeError("Vision navigation dependencies are not configured")
+        monitor = (
+            server_context.connection_monitor
+            if server_context is not None
+            else self._connection_monitor
+        )
+        if monitor is None:
+            raise RuntimeError("PicoLimbo connection monitoring is not configured")
+
+        marker = monitor.mark()
+
+        def join_observed() -> bool:
+            return any(event.kind == "joined" for event in monitor.events[marker:])
+
+        navigation: NavigationResult = self._navigator.navigate(
+            window_id,
+            server_name="pico_limbo",
+            server_address=SERVER_ADDRESS,
+            should_stop=join_observed,
+        )
+        if not navigation.join_initiated:
+            raise RuntimeError("Vision navigation did not initiate a server join")
+
+        joined = monitor.wait_for_join(marker, timeout=login_wait_timeout)
+        if joined is None:
+            raise RuntimeError("PicoLimbo join event was not observed")
+        if not monitor.connection_held(
+            joined.sequence,
+            duration=self._keep_alive_observation_seconds,
+        ):
+            raise RuntimeError(
+                "Connection keep-alive failed or the client disconnected"
+            )
+        if context.process is not None and context.process.poll() is not None:
+            raise RuntimeError("Minecraft client exited during the connection check")
+
+        screenshot, _ = self._screen_capture.capture(window_id)
+        screenshot_path = self._save_vision_screenshot(screenshot, version, commit_hash)
+
+        should_assess = schematic_file is None and (
+            not use_builtin_visual_fixture
+            or version >= MINIMUM_VISUAL_SCHEMATIC_VERSION
+        )
+        if should_assess:
+            if self._visual_agent is None:
+                raise RuntimeError("Visual assessment dependency is not configured")
+            assessment: VisualAssessment = self._visual_agent.assess(
+                screenshot,
+                expected_text=VISUAL_MARKER if use_builtin_visual_fixture else None,
+            )
+            self._validate_visual_assessment(
+                assessment,
+                require_marker=use_builtin_visual_fixture,
+            )
+
+        return TestResult(
+            version=version,
+            passed=True,
+            screenshot_path=screenshot_path,
+        )
+
+    @staticmethod
+    def _validate_visual_assessment(
+        assessment: VisualAssessment,
+        *,
+        require_marker: bool,
+    ) -> None:
+        if not 0.0 <= assessment.confidence <= 1.0:
+            raise RuntimeError("Visual assessment confidence must be between 0 and 1")
+        if assessment.disconnect:
+            raise RuntimeError(f"Minecraft client disconnected: {assessment.reason}")
+        if not assessment.in_game:
+            raise RuntimeError(f"Minecraft client is not in-game: {assessment.reason}")
+        if assessment.rendered is False:
+            raise RuntimeError("Minecraft world was not rendered")
+        if require_marker:
+            if assessment.rendered is not True:
+                raise RuntimeError("Built-in marker schematic was not rendered")
+            if VISUAL_MARKER not in (assessment.observed_text or ""):
+                raise RuntimeError("Built-in visual marker was not observed")
+
+    def _save_vision_screenshot(
+        self,
+        screenshot: Image.Image,
+        version: Version,
+        commit_hash: str,
+    ) -> Path:
+        screenshot_dir = self._screenshots_dir / commit_hash[:8]
+        screenshot_dir.mkdir(parents=True, exist_ok=True)
+        screenshot_path = screenshot_dir / f"screenshot_{version}.png"
+        screenshot.save(str(screenshot_path))
+        return screenshot_path
+
+    def _wait_for_game(self, version: Version, *, use_vision: bool = False) -> str:
         """Wait for Minecraft main menu.
 
         Returns the window ID of the Minecraft window.
@@ -187,11 +335,14 @@ class TestService:
         if self._version_support.is_lwjgl2(version):
             self._wm.move_to(window_id, 0, 0)
 
-        # Wait for quit button region to appear
-        quit_region = self._get_quit_region(version)
-        logger.info("Waiting for quit button region: %s", quit_region)
-        matched = self._screen.wait_for_region("quit_button", quit_region, timeout=15.0)
-        logger.info("Quit button region matched: %s", matched)
+        if not use_vision:
+            # Legacy callers retain the reference-image readiness check.
+            quit_region = self._get_quit_region(version)
+            logger.info("Waiting for quit button region: %s", quit_region)
+            matched = self._screen.wait_for_region(
+                "quit_button", quit_region, timeout=15.0
+            )
+            logger.info("Quit button region matched: %s", matched)
 
         return window_id
 
@@ -217,7 +368,9 @@ class TestService:
         time.sleep(0.5)
 
         # Click "Join Server" button
-        logger.info("_log_to_multiplayer: clicking Join Server button at %s", CLICK_JOIN_SERVER)
+        logger.info(
+            "_log_to_multiplayer: clicking Join Server button at %s", CLICK_JOIN_SERVER
+        )
         self._input.click(CLICK_JOIN_SERVER[0], CLICK_JOIN_SERVER[1])
 
     def _capture_screenshot(
@@ -289,5 +442,3 @@ class TestService:
         if version < Version.from_string("1.8.0"):
             return CLICK_SERVER_BUTTON_1_7
         return CLICK_SERVER_BUTTON_1_8_PLUS
-
-

@@ -50,6 +50,7 @@ ENV PATH="/root/.cargo/bin:$PATH"
 WORKDIR /app
 
 COPY references ./references
+COPY fixtures ./fixtures
 
 COPY pyproject.toml uv.lock ./
 RUN uv sync --no-dev

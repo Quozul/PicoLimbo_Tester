@@ -399,7 +399,11 @@ def delete_schematic(name: str):
 # ─── Serve embedded webui ──────────────────────────────────────────────────────
 
 # Serve static assets (JS, CSS, fonts)
-app.mount("/assets", StaticFiles(directory=str(config.WEBUI_DIR / "assets")), name="assets")
+app.mount(
+    "/assets",
+    StaticFiles(directory=str(config.WEBUI_DIR / "assets"), check_dir=False),
+    name="assets",
+)
 
 
 @app.get("/favicon.ico", include_in_schema=False)

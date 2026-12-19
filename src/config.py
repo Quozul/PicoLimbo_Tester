@@ -33,6 +33,12 @@ PLUGINS_DIR = Path("/app/plugins")
 # Directory containing uploaded schematic (.schem) files staged into job workspaces
 SCHEMATICS_DIR = Path("/app/schematics")
 
+# Built-in schematic used for automated visual checks when no upload is supplied
+FIXTURES_DIR = Path(__file__).resolve().parent.parent / "fixtures"
+BUILTIN_VISUAL_FIXTURE = FIXTURES_DIR / "vision_marker.schem"
+BUILTIN_VISUAL_SPAWN_POSITION: tuple[float, float, float] = (0.5, 1.0, 0.5)
+BUILTIN_VISUAL_SPAWN_ROTATION: tuple[float, float] = (0.0, 0.0)
+
 # Directory for embedded web UI static assets
 _SRC_DIR = Path(__file__).resolve().parent
 WEBUI_DIR = _SRC_DIR.parent / "webui-dist"

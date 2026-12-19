@@ -13,10 +13,10 @@ from src.infrastructure.config_writer import (
 )
 from src.versions import Version
 
-
 # ---------------------------------------------------------------------------
 # ServerEntry
 # ---------------------------------------------------------------------------
+
 
 class TestServerEntry:
     def test_from_tuple(self):
@@ -26,7 +26,9 @@ class TestServerEntry:
         assert entry.hidden is True
 
     def test_from_dict(self):
-        entry = ServerEntry.from_dict({"ip": "127.0.0.1:25565", "name": "Local", "hidden": False})
+        entry = ServerEntry.from_dict(
+            {"ip": "127.0.0.1:25565", "name": "Local", "hidden": False}
+        )
         assert entry.ip == "127.0.0.1:25565"
         assert entry.name == "Local"
         assert entry.hidden is False
@@ -46,6 +48,7 @@ class TestServerEntry:
 # ---------------------------------------------------------------------------
 # _toml_value / _manual_toml_dump
 # ---------------------------------------------------------------------------
+
 
 class TestTOMLHelpers:
     def test_toml_value_bool_true(self):
@@ -91,12 +94,14 @@ class TestTOMLHelpers:
         }
 
     def test_manual_dump_mixed(self):
-        result = _manual_toml_dump({
-            "bind": "0.0.0.0:25565",
-            "online-mode": False,
-            "servers": {"limbo": "127.0.0.1:25565"},
-        })
-        assert "bind = \"0.0.0.0:25565\"" in result
+        result = _manual_toml_dump(
+            {
+                "bind": "0.0.0.0:25565",
+                "online-mode": False,
+                "servers": {"limbo": "127.0.0.1:25565"},
+            }
+        )
+        assert 'bind = "0.0.0.0:25565"' in result
         assert "online-mode = false" in result
         assert "[servers]" in result
 
@@ -104,6 +109,7 @@ class TestTOMLHelpers:
 # ---------------------------------------------------------------------------
 # write_servers_dat
 # ---------------------------------------------------------------------------
+
 
 class TestWriteServersDat:
     def test_creates_file(self, tmp_path):
@@ -123,6 +129,7 @@ class TestWriteServersDat:
     def test_single_server_entry(self, tmp_path):
         """Write and re-read the NBT file to verify structure."""
         from nbtlib import File as NbtFile
+
         writer = ConfigWriter()
         servers = [ServerEntry("mc.example.com:25565", "My Server", True)]
         out = tmp_path / "servers.dat"
@@ -137,8 +144,23 @@ class TestWriteServersDat:
         assert entry["name"] == "My Server"
         assert entry["hidden"] == 1
 
+    def test_address_constructor_preserves_port(self, tmp_path):
+        from nbtlib import File as NbtFile
+
+        writer = ConfigWriter()
+        out = tmp_path / "servers.dat"
+        writer.write_servers_dat(
+            out,
+            [ServerEntry(address="127.0.0.1:25565", name="pico_limbo")],
+        )
+
+        entry = NbtFile.load(out, gzipped=False)["servers"][0]
+        assert entry["ip"] == "127.0.0.1:25565"
+        assert entry["name"] == "pico_limbo"
+
     def test_hidden_false(self, tmp_path):
         from nbtlib import File as NbtFile
+
         writer = ConfigWriter()
         servers = [ServerEntry("localhost:25565", "Local", False)]
         out = tmp_path / "servers.dat"
@@ -150,6 +172,7 @@ class TestWriteServersDat:
 
     def test_multiple_servers(self, tmp_path):
         from nbtlib import File as NbtFile
+
         writer = ConfigWriter()
         servers = [
             ServerEntry("server1.example.com", "Server 1", False),
@@ -167,6 +190,7 @@ class TestWriteServersDat:
     def test_empty_servers_list(self, tmp_path):
         """An empty servers list should produce a valid file."""
         from nbtlib import File as NbtFile
+
         writer = ConfigWriter()
         out = tmp_path / "servers.dat"
         writer.write_servers_dat(out, [])
@@ -178,6 +202,7 @@ class TestWriteServersDat:
 # ---------------------------------------------------------------------------
 # write_options_txt
 # ---------------------------------------------------------------------------
+
 
 class TestWriteOptionsTxt:
     def test_creates_file(self, tmp_path):
@@ -312,6 +337,7 @@ class TestWriteOptionsTxt:
 # write_velocity_toml
 # ---------------------------------------------------------------------------
 
+
 class TestWriteVelocityToml:
     def test_creates_file(self, tmp_path):
         writer = ConfigWriter()
@@ -331,6 +357,7 @@ class TestWriteVelocityToml:
         """If tomli-w is available, verify the output is valid TOML."""
         try:
             import tomli_w  # noqa: F401
+
             has_tomli_w = True
         except ImportError:
             has_tomli_w = False
@@ -355,6 +382,7 @@ class TestWriteVelocityToml:
 
         # Verify we can parse it back with tomli
         import tomli
+
         content = tomli.loads(out.read_text())
         assert content["bind"] == "0.0.0.0:25565"
         assert content["online-mode"] is False
@@ -366,6 +394,7 @@ class TestWriteVelocityToml:
     def test_content_without_tomli_w(self, tmp_path):
         """Verify fallback manual serialization produces valid TOML."""
         import sys
+
         # Patch sys.modules to simulate missing tomli-w
         saved = sys.modules.pop("tomli_w", None)
 
@@ -392,6 +421,7 @@ class TestWriteVelocityToml:
 # ---------------------------------------------------------------------------
 # build_server_config (PicoLimbo server.toml)
 # ---------------------------------------------------------------------------
+
 
 class TestBuildServerConfig:
     def test_defaults(self):
@@ -424,6 +454,17 @@ class TestBuildServerConfig:
         config = build_server_config(schematic_file="")
         assert config["world"]["experimental"]["schematic_file"] == ""
 
+    def test_with_spawn_position_and_rotation(self):
+        from src.infrastructure.config_writer import build_server_config
+
+        config = build_server_config(
+            spawn_position=(0.5, 1.0, 0.5),
+            spawn_rotation=(0.0, 0.0),
+        )
+
+        assert config["world"]["spawn_position"] == [0.5, 1.0, 0.5]
+        assert config["world"]["spawn_rotation"] == [0.0, 0.0]
+
     def test_with_bind(self):
         from src.infrastructure.config_writer import build_server_config
 
@@ -446,7 +487,11 @@ class TestWriteServerToml:
 
         experimental = content["world"]["experimental"]
         # PicoLimbo requires all three keys in [world.experimental]
-        assert set(experimental.keys()) == {"view_distance", "schematic_file", "lock_time"}
+        assert set(experimental.keys()) == {
+            "view_distance",
+            "schematic_file",
+            "lock_time",
+        }
         assert experimental["schematic_file"] == "spawn.schem"
         assert experimental["view_distance"] == 2
         assert experimental["lock_time"] is False
@@ -457,9 +502,7 @@ class TestWriteServerToml:
 
         out = tmp_path / "server.toml"
         writer = ConfigWriter()
-        writer.write_server_toml(
-            out, build_server_config(bind="127.0.0.1:30066")
-        )
+        writer.write_server_toml(out, build_server_config(bind="127.0.0.1:30066"))
 
         with open(out, "rb") as f:
             content = tomllib.load(f)

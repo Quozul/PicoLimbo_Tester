@@ -63,7 +63,9 @@ class JobOrchestrator:
         self._screenshots_dir = screenshots_dir
         self._build_service = build_service
         self._test_service = test_service
-        self._virtual_input_controller_cls = virtual_input_controller_cls or VirtualInputController
+        self._virtual_input_controller_cls = (
+            virtual_input_controller_cls or VirtualInputController
+        )
 
         # Domain services
         self._server_setup = ServerSetupService(
@@ -102,7 +104,9 @@ class JobOrchestrator:
         else:
             versions = [str(v) for v in job.versions]
 
-        proxy_type = job.proxy_type.value if hasattr(job.proxy_type, "value") else job.proxy_type
+        proxy_type = (
+            job.proxy_type.value if hasattr(job.proxy_type, "value") else job.proxy_type
+        )
         logger.info("Job %s: proxy_type=%r", job_id, proxy_type)
 
         server_context: Optional[ServerContext] = None
@@ -119,7 +123,7 @@ class JobOrchestrator:
             server_context = self._run_server_setup(job, proxy_type)
 
             # Test step
-            test_results = self._run_tests(job, versions)
+            test_results = self._run_tests(job, versions, server_context=server_context)
 
             # Done
             self._update_status(
@@ -193,12 +197,21 @@ class JobOrchestrator:
     def _run_build(self, job: Job) -> None:
         """Run the build step using BuildService."""
         result = self._build_service.build(
-            job.repo_url.value, job.ref, job.owner, job.repo_url.value.split("/")[-1].replace(".git", "")
+            job.repo_url.value,
+            job.ref,
+            job.owner,
+            job.repo_url.value.split("/")[-1].replace(".git", ""),
         )
 
         # Update job with artifact path
-        database.update_job(job.job_id.value, artifact_path=str(result.artifact_path.value))
-        logger.info("Job %s: build completed, artifact=%s", job.job_id, result.artifact_path.value)
+        database.update_job(
+            job.job_id.value, artifact_path=str(result.artifact_path.value)
+        )
+        logger.info(
+            "Job %s: build completed, artifact=%s",
+            job.job_id,
+            result.artifact_path.value,
+        )
 
     def _run_server_setup(
         self,
@@ -210,12 +223,22 @@ class JobOrchestrator:
         plugins_dir = config.PLUGINS_DIR
         webui_dir = Path("/tmp")
 
-        return self._server_setup.setup(job, self._builds_dir, proxy_dir, plugins_dir, webui_dir)
+        return self._server_setup.setup(
+            job,
+            self._builds_dir,
+            proxy_dir,
+            plugins_dir,
+            webui_dir,
+            game_directory=self._game_directory,
+            use_builtin_visual_fixture=not bool(job.schematic_file),
+        )
 
     def _run_tests(
         self,
         job: Job,
         versions: list[str],
+        *,
+        server_context: ServerContext | None = None,
     ) -> dict:
         """Run tests for all versions."""
         job_id = job.job_id.value
@@ -233,13 +256,24 @@ class JobOrchestrator:
             for version in versions:
                 current = database.get_job_by_id(job_id)
                 if current and current.get("status") == "cancelled":
-                    database.update_job(job_id, status="failed", error_message="Job was cancelled")
+                    database.update_job(
+                        job_id, status="failed", error_message="Job was cancelled"
+                    )
                     return test_results
 
                 logger.info("Job %s: testing version %s", job_id, version)
-                self._update_status(job_id, "testing", current_step=f"testing:{version}")
+                self._update_status(
+                    job_id, "testing", current_step=f"testing:{version}"
+                )
 
-                result = self._test_service.test_version(version, commit_hash, login_wait_timeout)
+                result = self._test_service.test_version(
+                    version,
+                    commit_hash,
+                    login_wait_timeout,
+                    server_context=server_context,
+                    schematic_file=job.schematic_file,
+                    use_builtin_visual_fixture=not bool(job.schematic_file),
+                )
                 test_results[version] = result.to_dict()
 
                 # Persist after each version

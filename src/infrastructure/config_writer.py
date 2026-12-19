@@ -39,6 +39,7 @@ _OPTION_DEFINITIONS: list[tuple[str, str, tuple[int, ...]]] = [
 # Server entry data class
 # ---------------------------------------------------------------------------
 
+
 class ServerEntry:
     """A single server entry for servers.dat."""
 
@@ -113,6 +114,7 @@ class ServerEntry:
 # Internal helpers
 # ---------------------------------------------------------------------------
 
+
 def _ensure_parent_dir(path: Path) -> None:
     """Create parent directories for *path* if they don't exist."""
     parent = path.parent
@@ -183,6 +185,8 @@ def build_server_config(
     schematic_file: str | None = None,
     view_distance: int | None = None,
     bind: str | None = None,
+    spawn_position: tuple[float, float, float] | None = None,
+    spawn_rotation: tuple[float, float] | None = None,
 ) -> dict[str, Any]:
     """Build the configuration dict for PicoLimbo's ``server.toml``.
 
@@ -199,6 +203,8 @@ def build_server_config(
             Defaults to :data:`DEFAULT_VIEW_DISTANCE`.
         bind: Socket address the server should bind to
             (e.g. ``"127.0.0.1:30066"``). Omitted when ``None``.
+        spawn_position: Player spawn coordinates. Omitted when ``None``.
+        spawn_rotation: Player spawn yaw and pitch. Omitted when ``None``.
 
     Returns:
         Dict serializable to TOML via :meth:`ConfigWriter.write_server_toml`.
@@ -206,23 +212,26 @@ def build_server_config(
     config: dict[str, Any] = {}
     if bind is not None:
         config["bind"] = bind
-    config["world"] = {
-        "experimental": {
-            "view_distance": (
-                view_distance
-                if view_distance is not None
-                else DEFAULT_VIEW_DISTANCE
-            ),
-            "schematic_file": schematic_file or "",
-            "lock_time": False,
-        }
+    world: dict[str, Any] = {}
+    if spawn_position is not None:
+        world["spawn_position"] = list(spawn_position)
+    if spawn_rotation is not None:
+        world["spawn_rotation"] = list(spawn_rotation)
+    world["experimental"] = {
+        "view_distance": (
+            view_distance if view_distance is not None else DEFAULT_VIEW_DISTANCE
+        ),
+        "schematic_file": schematic_file or "",
+        "lock_time": False,
     }
+    config["world"] = world
     return config
 
 
 # ---------------------------------------------------------------------------
 # ConfigWriter
 # ---------------------------------------------------------------------------
+
 
 class ConfigWriter:
     """Anti-corruption layer for configuration file generation.
@@ -261,7 +270,7 @@ class ConfigWriter:
                             NbtCompound(
                                 {
                                     "hidden": NbtByte(1 if s.hidden else 0),
-                                    "ip": NbtString(s.ip),
+                                    "ip": NbtString(s.address),
                                     "name": NbtString(s.name),
                                 }
                             )
@@ -339,6 +348,7 @@ class ConfigWriter:
 
         try:
             import tomli_w
+
             with open(output_path, "wb") as f:
                 tomli_w.dump(data, f)
         except ImportError:

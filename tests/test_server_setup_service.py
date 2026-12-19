@@ -27,7 +27,6 @@ from src.domain.value_objects import (
 )
 from src.infrastructure.config_writer import ConfigWriter
 
-
 # ============================================================================
 # Fixtures
 # ============================================================================
@@ -88,12 +87,7 @@ def temp_builds_dir(tmp_path: Path) -> Path:
     """Create a temporary builds directory with a mock artifact."""
     builds_dir = tmp_path / "builds"
     # Path: builds / commit_hash[:8] / "latest" / "pico_limbo"
-    artifact_path = (
-        builds_dir
-        / "abc123de"  # commit_hash[:8]
-        / "latest"
-        / "pico_limbo"
-    )
+    artifact_path = builds_dir / "abc123de" / "latest" / "pico_limbo"  # commit_hash[:8]
     artifact_path.parent.mkdir(parents=True)
     artifact_path.touch()
     return builds_dir
@@ -132,9 +126,7 @@ class TestServerContext:
             nonlocal cleanup_called
             cleanup_called = True
 
-        ctx = ServerContext(
-            MagicMock(), MagicMock(), MagicMock(), cleanup_fn
-        )
+        ctx = ServerContext(MagicMock(), MagicMock(), MagicMock(), cleanup_fn)
         ctx.stop()
         assert cleanup_called
 
@@ -178,9 +170,7 @@ class TestServerSetupService:
         proxy_factory = MagicMock(spec=ProxyFactory)
         proxy_factory.create.return_value = mock_proxy_manager
 
-        service = ServerSetupService(
-            proxy_factory, mock_config_writer
-        )
+        service = ServerSetupService(proxy_factory, mock_config_writer)
 
         proxy_dir = tmp_path / "proxy"
         proxy_dir.mkdir()
@@ -210,7 +200,9 @@ class TestServerSetupService:
             mock_proxy_manager.download_if_needed.assert_called_once()
             # Verify proxy.start was called
             mock_proxy_manager.start.assert_called_once()
-            assert mock_proxy_manager.start.call_args[1]["plugins"] == ["test-plugin.jar"]
+            assert mock_proxy_manager.start.call_args[1]["plugins"] == [
+                "test-plugin.jar"
+            ]
 
             # Verify config was written
             mock_config_writer.write_servers_dat.assert_called_once()
@@ -232,9 +224,7 @@ class TestServerSetupService:
         proxy_factory = MagicMock(spec=ProxyFactory)
         proxy_factory.create.return_value = mock_proxy_manager
 
-        service = ServerSetupService(
-            proxy_factory, mock_config_writer
-        )
+        service = ServerSetupService(proxy_factory, mock_config_writer)
 
         # builds_dir doesn't contain the expected artifact path
         builds_dir = tmp_path / "nonexistent_builds"
@@ -264,9 +254,7 @@ class TestServerSetupService:
         proxy_factory = MagicMock(spec=ProxyFactory)
         proxy_factory.create.return_value = None
 
-        service = ServerSetupService(
-            proxy_factory, mock_config_writer
-        )
+        service = ServerSetupService(proxy_factory, mock_config_writer)
 
         proxy_dir = tmp_path / "proxy"
         proxy_dir.mkdir()
@@ -315,9 +303,7 @@ class TestServerSetupService:
         proxy_factory = MagicMock(spec=ProxyFactory)
         proxy_factory.create.return_value = mock_proxy_manager
 
-        service = ServerSetupService(
-            proxy_factory, mock_config_writer
-        )
+        service = ServerSetupService(proxy_factory, mock_config_writer)
 
         proxy_dir = tmp_path / "proxy"
         proxy_dir.mkdir()
@@ -366,17 +352,12 @@ class TestServerSetupService:
         proxy_factory = MagicMock(spec=ProxyFactory)
         proxy_factory.create.return_value = mock_proxy_manager
 
-        service = ServerSetupService(
-            proxy_factory, mock_config_writer
-        )
+        service = ServerSetupService(proxy_factory, mock_config_writer)
 
         # The artifact path should be:
         # builds_dir / commit_hash[:8] / "latest" / "pico_limbo"
         expected_path = (
-            temp_builds_dir
-            / "abc123de"  # commit_hash[:8]
-            / "latest"
-            / "pico_limbo"
+            temp_builds_dir / "abc123de" / "latest" / "pico_limbo"  # commit_hash[:8]
         )
         assert expected_path.exists()
 
@@ -417,9 +398,7 @@ class TestServerSetupService:
         proxy_factory = MagicMock(spec=ProxyFactory)
         proxy_factory.create.return_value = mock_proxy_manager
 
-        service = ServerSetupService(
-            proxy_factory, mock_config_writer
-        )
+        service = ServerSetupService(proxy_factory, mock_config_writer)
 
         proxy_dir = tmp_path / "proxy"
         proxy_dir.mkdir()
@@ -457,9 +436,7 @@ class TestServerSetupService:
 
         proxy_factory = MagicMock(spec=ProxyFactory)
 
-        service = ServerSetupService(
-            proxy_factory, mock_config_writer
-        )
+        service = ServerSetupService(proxy_factory, mock_config_writer)
 
         mock_proxy = MagicMock()
         mock_proxy_proc = MagicMock()
@@ -477,9 +454,7 @@ class TestServerSetupService:
 
         proxy_factory = MagicMock(spec=ProxyFactory)
 
-        service = ServerSetupService(
-            proxy_factory, mock_config_writer
-        )
+        service = ServerSetupService(proxy_factory, mock_config_writer)
 
         mock_pico_proc = MagicMock()
         mock_pico_proc.poll.return_value = None
@@ -531,7 +506,9 @@ class TestServerSetupSchematic:
 
         proxy_dir, plugins_dir, webui_dir = dirs
         with patch("subprocess.Popen"):
-            service.setup(mock_job_no_proxy, temp_builds_dir, proxy_dir, plugins_dir, webui_dir)
+            service.setup(
+                mock_job_no_proxy, temp_builds_dir, proxy_dir, plugins_dir, webui_dir
+            )
 
         expected = build_server_config(schematic_file=None, view_distance=None)
         mock_config_writer.write_server_toml.assert_called_once_with(
@@ -539,6 +516,34 @@ class TestServerSetupSchematic:
         )
         # Direct mode keeps the default bind — the key must be absent
         assert "bind" not in expected
+
+    def test_regenerates_servers_dat_in_client_game_directory(
+        self,
+        service,
+        mock_job_no_proxy,
+        temp_builds_dir,
+        dirs,
+        mock_config_writer,
+        tmp_path,
+    ):
+        proxy_dir, plugins_dir, webui_dir = dirs
+        game_dir = tmp_path / "game"
+
+        with patch("subprocess.Popen"):
+            service.setup(
+                mock_job_no_proxy,
+                temp_builds_dir,
+                proxy_dir,
+                plugins_dir,
+                webui_dir,
+                game_directory=game_dir,
+            )
+
+        path, servers = mock_config_writer.write_servers_dat.call_args.args
+        assert path == game_dir / "servers.dat"
+        assert len(servers) == 1
+        assert servers[0].name == "pico_limbo"
+        assert servers[0].address == "127.0.0.1:25565"
 
     def test_writes_server_toml_with_schematic_and_view_distance(
         self,
@@ -555,9 +560,12 @@ class TestServerSetupSchematic:
         (schematics_dir / "spawn.schem").write_bytes(b"fake-schem")
         proxy_dir, plugins_dir, webui_dir = dirs
 
-        with patch(
-            "src.application.server_setup_service.SCHEMATICS_DIR", schematics_dir
-        ), patch("subprocess.Popen"):
+        with (
+            patch(
+                "src.application.server_setup_service.SCHEMATICS_DIR", schematics_dir
+            ),
+            patch("subprocess.Popen"),
+        ):
             service.setup(job, temp_builds_dir, proxy_dir, plugins_dir, webui_dir)
 
         expected = build_server_config(
@@ -575,9 +583,12 @@ class TestServerSetupSchematic:
         (schematics_dir / "spawn.schem").write_bytes(b"fake-schem")
         proxy_dir, plugins_dir, webui_dir = dirs
 
-        with patch(
-            "src.application.server_setup_service.SCHEMATICS_DIR", schematics_dir
-        ), patch("subprocess.Popen"):
+        with (
+            patch(
+                "src.application.server_setup_service.SCHEMATICS_DIR", schematics_dir
+            ),
+            patch("subprocess.Popen"),
+        ):
             service.setup(job, temp_builds_dir, proxy_dir, plugins_dir, webui_dir)
 
         staged = proxy_dir / "spawn.schem"
@@ -591,13 +602,52 @@ class TestServerSetupSchematic:
         job = _make_schematic_job(schematic_file="gone.schem")
         proxy_dir, plugins_dir, webui_dir = dirs
 
-        with patch(
-            "src.application.server_setup_service.SCHEMATICS_DIR", schematics_dir
-        ), patch("subprocess.Popen") as mock_popen:
+        with (
+            patch(
+                "src.application.server_setup_service.SCHEMATICS_DIR", schematics_dir
+            ),
+            patch("subprocess.Popen") as mock_popen,
+        ):
             with pytest.raises(RuntimeError, match="Schematic file not found"):
                 service.setup(job, temp_builds_dir, proxy_dir, plugins_dir, webui_dir)
 
         mock_popen.assert_not_called()
+
+    def test_builtin_visual_fixture_is_staged_when_requested(
+        self,
+        service,
+        temp_builds_dir,
+        dirs,
+        schematics_dir,
+        mock_config_writer,
+    ):
+        job = _make_schematic_job()
+        fixture = schematics_dir / "vision_marker.schem"
+        fixture.write_bytes(b"builtin-marker")
+        proxy_dir, plugins_dir, webui_dir = dirs
+
+        with (
+            patch(
+                "src.application.server_setup_service.BUILTIN_VISUAL_FIXTURE", fixture
+            ),
+            patch("subprocess.Popen"),
+        ):
+            service.setup(
+                job,
+                temp_builds_dir,
+                proxy_dir,
+                plugins_dir,
+                webui_dir,
+                use_builtin_visual_fixture=True,
+            )
+
+        assert (proxy_dir / "vision_marker.schem").read_bytes() == b"builtin-marker"
+        args, _ = mock_config_writer.write_server_toml.call_args
+        assert args[1]["world"]["experimental"]["schematic_file"] == str(
+            proxy_dir / "vision_marker.schem"
+        )
+        assert args[1]["world"]["spawn_position"] == [0.5, 1.0, 0.5]
+        assert args[1]["world"]["spawn_rotation"] == [0.0, 0.0]
 
     def test_proxy_mode_binds_internal_port(
         self,
@@ -621,7 +671,9 @@ class TestServerSetupSchematic:
         """The binary is launched with --config pointing at the generated server.toml."""
         proxy_dir, plugins_dir, webui_dir = dirs
         with patch("subprocess.Popen") as mock_popen:
-            service.setup(mock_job_no_proxy, temp_builds_dir, proxy_dir, plugins_dir, webui_dir)
+            service.setup(
+                mock_job_no_proxy, temp_builds_dir, proxy_dir, plugins_dir, webui_dir
+            )
 
         cmd = mock_popen.call_args[0][0]
         assert cmd[-2:] == ["--config", str(proxy_dir / "server.toml")]

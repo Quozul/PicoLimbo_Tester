@@ -19,7 +19,6 @@ from src.infrastructure.config_writer import ConfigWriter
 from src.proxy.factory import ProxyFactory
 from src.orchestration.job_orchestrator import JobOrchestrator
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -83,6 +82,7 @@ def _build_orchestrator(
 
 class _Sentinel:
     """Sentinel for distinguishing unset from None."""
+
     pass
 
 
@@ -124,7 +124,10 @@ def _make_test_service_mock(
         mock.test_version.side_effect = side_effect
     else:
         mock_result = MagicMock()
-        mock_result.to_dict.return_value = result or {"version": "1.21.8", "passed": True}
+        mock_result.to_dict.return_value = result or {
+            "version": "1.21.8",
+            "passed": True,
+        }
         mock.test_version.return_value = mock_result
     return mock
 
@@ -154,17 +157,22 @@ class TestExecuteFullLifecycle:
         mock_pico.stdout.readline.return_value = "Listening on: 127.0.0.1:30066\n"
         mock_server_context.pico_limbo_proc = mock_pico
 
-        mock_test_service = _make_test_service_mock({"version": "1.21.8", "passed": True})
+        mock_test_service = _make_test_service_mock(
+            {"version": "1.21.8", "passed": True}
+        )
 
         job_dict, mock_setup_cls, mock_db = _make_mocks()
         mock_setup_cls.return_value.setup.return_value = mock_server_context
 
-        with patch(
-            "src.orchestration.job_orchestrator.ServerSetupService",
-            mock_setup_cls,
-        ), patch(
-            "src.orchestration.job_orchestrator.database",
-            mock_db,
+        with (
+            patch(
+                "src.orchestration.job_orchestrator.ServerSetupService",
+                mock_setup_cls,
+            ),
+            patch(
+                "src.orchestration.job_orchestrator.database",
+                mock_db,
+            ),
         ):
             orchestrator = _build_orchestrator(
                 mock_build_service,
@@ -206,12 +214,15 @@ class TestExecuteBuildFailure:
         job_dict, mock_setup_cls, mock_db = _make_mocks()
         mock_setup_cls.return_value.setup.return_value = mock_server_context
 
-        with patch(
-            "src.orchestration.job_orchestrator.ServerSetupService",
-            mock_setup_cls,
-        ), patch(
-            "src.orchestration.job_orchestrator.database",
-            mock_db,
+        with (
+            patch(
+                "src.orchestration.job_orchestrator.ServerSetupService",
+                mock_setup_cls,
+            ),
+            patch(
+                "src.orchestration.job_orchestrator.database",
+                mock_db,
+            ),
         ):
             orchestrator = _build_orchestrator(
                 mock_build_service,
@@ -246,14 +257,19 @@ class TestExecuteServerFailure:
         mock_test_service = _make_test_service_mock()
 
         job_dict, mock_setup_cls, mock_db = _make_mocks()
-        mock_setup_cls.return_value.setup.side_effect = RuntimeError("server setup failed")
+        mock_setup_cls.return_value.setup.side_effect = RuntimeError(
+            "server setup failed"
+        )
 
-        with patch(
-            "src.orchestration.job_orchestrator.ServerSetupService",
-            mock_setup_cls,
-        ), patch(
-            "src.orchestration.job_orchestrator.database",
-            mock_db,
+        with (
+            patch(
+                "src.orchestration.job_orchestrator.ServerSetupService",
+                mock_setup_cls,
+            ),
+            patch(
+                "src.orchestration.job_orchestrator.database",
+                mock_db,
+            ),
         ):
             orchestrator = _build_orchestrator(
                 mock_build_service,
@@ -291,17 +307,22 @@ class TestExecuteTestFailure:
         mock_server_context.pico_limbo_proc.poll.return_value = None
         mock_server_context.stop = MagicMock()
 
-        mock_test_service = _make_test_service_mock(side_effect=RuntimeError("test failed"))
+        mock_test_service = _make_test_service_mock(
+            side_effect=RuntimeError("test failed")
+        )
 
         job_dict, mock_setup_cls, mock_db = _make_mocks()
         mock_setup_cls.return_value.setup.return_value = mock_server_context
 
-        with patch(
-            "src.orchestration.job_orchestrator.ServerSetupService",
-            mock_setup_cls,
-        ), patch(
-            "src.orchestration.job_orchestrator.database",
-            mock_db,
+        with (
+            patch(
+                "src.orchestration.job_orchestrator.ServerSetupService",
+                mock_setup_cls,
+            ),
+            patch(
+                "src.orchestration.job_orchestrator.database",
+                mock_db,
+            ),
         ):
             orchestrator = _build_orchestrator(
                 mock_build_service,
@@ -334,12 +355,15 @@ class TestExecuteJobNotFound:
 
         job_dict, mock_setup_cls, mock_db = _make_mocks(job_dict=None)
 
-        with patch(
-            "src.orchestration.job_orchestrator.ServerSetupService",
-            mock_setup_cls,
-        ), patch(
-            "src.orchestration.job_orchestrator.database",
-            mock_db,
+        with (
+            patch(
+                "src.orchestration.job_orchestrator.ServerSetupService",
+                mock_setup_cls,
+            ),
+            patch(
+                "src.orchestration.job_orchestrator.database",
+                mock_db,
+            ),
         ):
             orchestrator = _build_orchestrator(
                 mock_build_service,
@@ -417,7 +441,7 @@ class TestComputeEta:
         """ETA is positive when some versions remain to be tested."""
         orchestrator = self._make_eta_orchestrator()
         # Set created_at to 60 seconds ago so elapsed time is meaningful
-        created = (datetime.now(timezone.utc).timestamp() - 60)
+        created = datetime.now(timezone.utc).timestamp() - 60
         created_at = datetime.fromtimestamp(created, tz=timezone.utc).isoformat()
         job = _make_job_dict(
             status="testing",
@@ -457,19 +481,24 @@ class TestExecuteEmptyVersions:
 
         mock_virtual_input_cls = MagicMock()
         mock_server_context = MagicMock()
-        mock_test_service = _make_test_service_mock({"version": "1.21.8", "passed": True})
+        mock_test_service = _make_test_service_mock(
+            {"version": "1.21.8", "passed": True}
+        )
 
         job_dict, mock_setup_cls, mock_db = _make_mocks(
             _make_job_dict(job_id="job-empty", versions=[])
         )
         mock_setup_cls.return_value.setup.return_value = mock_server_context
 
-        with patch(
-            "src.orchestration.job_orchestrator.ServerSetupService",
-            mock_setup_cls,
-        ), patch(
-            "src.orchestration.job_orchestrator.database",
-            mock_db,
+        with (
+            patch(
+                "src.orchestration.job_orchestrator.ServerSetupService",
+                mock_setup_cls,
+            ),
+            patch(
+                "src.orchestration.job_orchestrator.database",
+                mock_db,
+            ),
         ):
             orchestrator = _build_orchestrator(
                 mock_build_service,
@@ -484,7 +513,8 @@ class TestExecuteEmptyVersions:
         # The full version list is persisted
         expected_versions = jsonlib.dumps([str(v) for v in ALL_VERSIONS])
         version_updates = [
-            c for c in mock_db.update_job.call_args_list
+            c
+            for c in mock_db.update_job.call_args_list
             if c.kwargs.get("versions") is not None
         ]
         assert version_updates, "versions were never persisted"
@@ -495,7 +525,78 @@ class TestExecuteEmptyVersions:
 
         # The job finished
         final_updates = [
-            c for c in mock_db.update_job.call_args_list
+            c
+            for c in mock_db.update_job.call_args_list
             if c.kwargs.get("status") == "finished"
         ]
         assert final_updates
+
+
+def test_run_server_setup_forwards_game_directory():
+    from src.domain.job import Job
+
+    orchestrator = _build_orchestrator(
+        MagicMock(spec=BuildService),
+        MagicMock(spec=TestService),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+    )
+    orchestrator._server_setup = MagicMock()
+
+    orchestrator._run_server_setup(Job.from_dict(_make_job_dict()), "none")
+
+    assert orchestrator._server_setup.setup.call_args.kwargs["game_directory"] == Path(
+        "/tmp/game"
+    )
+
+
+@pytest.mark.parametrize(
+    ("schematic_file", "use_builtin"),
+    [(None, True), ("spawn.schem", False)],
+)
+def test_run_tests_forwards_vision_context_and_schematic_mode(
+    schematic_file, use_builtin
+):
+    from src.domain.job import Job
+
+    mock_build_service = MagicMock(spec=BuildService)
+    mock_test_service = _make_test_service_mock()
+    mock_virtual_input_cls = MagicMock()
+    mock_server_context = MagicMock()
+    mock_setup_cls = MagicMock()
+    mock_db = MagicMock()
+    job_dict = _make_job_dict(
+        status="testing",
+        versions=["1.15.2", "1.21.8"],
+        schematic_file=schematic_file,
+    )
+    mock_db.get_job_by_id.return_value = job_dict
+    mock_db.update_job.return_value = job_dict
+    orchestrator = _build_orchestrator(
+        mock_build_service,
+        mock_test_service,
+        mock_virtual_input_cls,
+        mock_server_context,
+        mock_setup_cls,
+        mock_db,
+    )
+    job = Job.from_dict(job_dict)
+    server_context = MagicMock()
+
+    with (
+        patch("src.orchestration.job_orchestrator.database", mock_db),
+        patch("src.infrastructure.utils.empty_directory"),
+    ):
+        orchestrator._run_tests(
+            job,
+            ["1.15.2", "1.21.8"],
+            server_context=server_context,
+        )
+
+    assert mock_test_service.test_version.call_count == 2
+    for call in mock_test_service.test_version.call_args_list:
+        assert call.kwargs["server_context"] is server_context
+        assert call.kwargs["schematic_file"] == schematic_file
+        assert call.kwargs["use_builtin_visual_fixture"] is use_builtin

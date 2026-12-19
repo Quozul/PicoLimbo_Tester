@@ -6,6 +6,7 @@ import subprocess
 from typing import TYPE_CHECKING, Callable
 
 if TYPE_CHECKING:
+    from src.infrastructure.connection_monitor import ProcessLogMonitor
     from src.proxy.base import ProxyManager
 
 __all__ = ["ServerContext"]
@@ -32,16 +33,22 @@ class ServerContext:
         proxy_proc: subprocess.Popen[str] | None,
         pico_limbo_proc: subprocess.Popen[str] | None,
         cleanup_fn: Callable[[], None] | None = None,
+        connection_monitor: "ProcessLogMonitor | None" = None,
     ) -> None:
         self.proxy = proxy
         self.proxy_proc = proxy_proc
         self.pico_limbo_proc = pico_limbo_proc
         self._cleanup_fn = cleanup_fn
+        self.connection_monitor = connection_monitor
 
     def stop(self) -> None:
         """Stop proxy and PicoLimbo subprocess, run cleanup callback."""
-        if self._cleanup_fn is not None:
-            self._cleanup_fn()
+        try:
+            if self._cleanup_fn is not None:
+                self._cleanup_fn()
+        finally:
+            if self.connection_monitor is not None:
+                self.connection_monitor.stop()
 
     def __enter__(self) -> "ServerContext":
         return self
